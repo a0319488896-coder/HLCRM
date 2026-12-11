@@ -3859,10 +3859,10 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             select.value = Array.from(select.options).some(o => o.value === current) ? current : 'ALL';
         }
 
-        function getFilteredProperties() {
+        function getFilteredProperties(typeOverride = null) {
             updatePropertyManagerFilter();
             const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
-            const typeFilter = document.getElementById('filterType').value;
+            const typeFilter = typeOverride !== null ? typeOverride : document.getElementById('filterType').value;
             const propertyManagerFilter = document.getElementById('propertyManagerFilter')?.value || 'ALL';
             const statusFilter = document.getElementById('filterStatus').value;
             const floorFilter = document.getElementById('filterFloor').value;
@@ -4076,10 +4076,23 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         }
 
         function updatePropertyTypeTabs() {
-            const counts = { ALL: properties.length, '상가': 0, '원룸': 0, '주택': 0 };
-            properties.forEach(p => { if (counts[p.type] !== undefined) counts[p.type]++; });
-            const map = { ALL:'tabCountAll', '상가':'tabCountShop', '원룸':'tabCountOne', '주택':'tabCountHouse' };
-            Object.keys(map).forEach(k => { const el = document.getElementById(map[k]); if (el) el.textContent = counts[k]; });
+            // 각 탭은 전체 등록 건수와 현재 검색/필터 조건에 해당하는 건수를 함께 표시합니다.
+            // 유형별 괄호 안의 숫자를 계산할 때는 해당 탭의 유형 조건만 적용하고,
+            // 담당자·상태·층수·금액·키워드 등 나머지 필터는 그대로 유지합니다.
+            const tabTypes = [
+                { type: 'ALL', id: 'tabCountAll', total: properties.length },
+                { type: '상가', id: 'tabCountShop', total: properties.filter(p => p.type === '상가').length },
+                { type: '원룸', id: 'tabCountOne', total: properties.filter(p => p.type === '원룸').length },
+                { type: '주택', id: 'tabCountHouse', total: properties.filter(p => p.type === '주택').length }
+            ];
+
+            tabTypes.forEach(item => {
+                const el = document.getElementById(item.id);
+                if (!el) return;
+                const matchedCount = getFilteredProperties(item.type).length;
+                el.textContent = `${item.total.toLocaleString()}(${matchedCount.toLocaleString()})`;
+            });
+
             const current = document.getElementById('filterType')?.value || 'ALL';
             document.querySelectorAll('.property-type-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.typeTab === current));
         }
