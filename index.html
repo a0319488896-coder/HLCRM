@@ -710,6 +710,7 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
 }
 .hl-manager-green { background:transparent !important; color:inherit !important; }
 .hl-manager-sky { background:#d9f0ff !important; color:#075985 !important; }
+.hl-manager-pink { background:#fce7f3 !important; color:#9d174d !important; }
 </style>
 
 </head>
@@ -1145,8 +1146,8 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
                         <select id="propertyManagerFilter" onchange="applyFilters()" class="px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
                             <option value="ALL">담당자: 전체</option>
                             <option value="조영현">조영현</option>
-                            <option value="김리원">김리원</option>
                             <option value="강지원">강지원</option>
+                            <option value="최윤미">최윤미</option>
                         </select>
 
                         <select id="filterStatus" onchange="applyFilters()" class="px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
@@ -1490,7 +1491,7 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">담당자 *</label>
                         <input type="text" id="custManager" list="customerManagerDatalist" required placeholder="예: 조영현" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
-                        <datalist id="customerManagerDatalist"><option value="조영현"></option><option value="김리원"></option><option value="강지원"></option></datalist>
+                        <datalist id="customerManagerDatalist"><option value="조영현"></option><option value="김리원"></option><option value="강지원"></option><option value="최윤미"></option></datalist>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">연락처 *</label>
@@ -1770,7 +1771,7 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">담당 공인중개사 / 실장</label>
                             <input type="text" id="formAgent" list="propertyAgentDatalist" placeholder="예: 조영현" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
-                            <datalist id="propertyAgentDatalist"><option value="조영현"></option><option value="김리원"></option><option value="강지원"></option></datalist>
+                            <datalist id="propertyAgentDatalist"><option value="조영현"></option><option value="김리원"></option><option value="강지원"></option><option value="최윤미"></option></datalist>
                         </div>
                         <div class="sm:col-span-2">
                             <label class="block text-xs font-semibold text-slate-700 mb-1">임대인 연락처 (내부용)</label>
@@ -2416,6 +2417,20 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 const result = await pullFromGoogleDrive(true);
                 cloudSyncReady = Boolean(result && result.ok !== false);
                 cloudSyncBusy = false;
+
+                // 기존 퇴사자 담당 매물은 조영현으로 일괄 이관합니다.
+                // 서버에서 최신 매물을 받은 뒤 실행해 다른 PC에도 동일하게 반영합니다.
+                const reassignedListings = properties.filter(p => String(p.agent || '').trim() === '김리원');
+                if (reassignedListings.length) {
+                    reassignedListings.forEach(p => { p.agent = '조영현'; });
+                    saveToStorage();
+                    renderAll();
+                    for (const p of reassignedListings) {
+                        await syncPropertyWithServer('UPSERT', { property: p });
+                    }
+                    showToast(`기존 담당 매물 ${reassignedListings.length}건을 조영현으로 변경했습니다.`);
+                }
+
                 updateStorageStatusBadge();
             } else {
                 cloudSyncReady = false;
@@ -2925,6 +2940,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             if (v.includes('조영현')) return 'hl-manager-yellow';
             if (v.includes('장재웅')) return 'hl-manager-sky';
             if (v.includes('강지원')) return 'hl-manager-green';
+            if (v.includes('최윤미')) return 'hl-manager-pink';
             return '';
         }
 
@@ -2932,7 +2948,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             const select = document.getElementById('customerManagerFilter');
             if (!select) return;
             const current = select.value || 'ALL';
-            const names = new Set(['조영현', '김리원', '강지원']);
+            const names = new Set(['조영현', '강지원', '최윤미']);
             customers.forEach(c => { const name = String(c.manager || '').trim(); if (name) names.add(name); });
             const sorted = Array.from(names).sort((a,b) => a.localeCompare(b, 'ko'));
             select.innerHTML = '<option value="ALL">담당자: 전체</option>' + sorted.map(name => `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`).join('');
@@ -3925,7 +3941,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             const select = document.getElementById('propertyManagerFilter');
             if (!select) return;
             const current = select.value || 'ALL';
-            const names = new Set(['조영현', '김리원', '강지원']);
+            const names = new Set(['조영현', '강지원', '최윤미']);
             properties.forEach(p => {
                 const name = String(p.agent || '').trim();
                 if (name) names.add(name);
@@ -5281,7 +5297,7 @@ function toggleDataMenu() {
     white-space:nowrap !important;
   }
 }
-/* 담당자 색상: 강지원 초록색 복구, 김리원 초록색은 적용하지 않음 */
+/* 담당자별 색상 표시 */
 .hl-manager-green {
   background:#d9f7be !important;
   color:#245b13 !important;
