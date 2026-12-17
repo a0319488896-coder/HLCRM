@@ -1136,11 +1136,26 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
                     </div>
 
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 lg:w-auto">
-                        <select id="filterType" onchange="applyFilters()" class="px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
-                            <option value="ALL">유형: 전체</option>
+                        <!-- 상단 전체·상가·원룸·주택 탭과 기존 스크립트 연동을 위해 유형값은 유지하되 화면에서는 숨깁니다. -->
+                        <select id="filterType" onchange="applyFilters()" class="hidden" aria-hidden="true" tabindex="-1">
+                            <option value="ALL">전체</option>
                             <option value="상가">상가</option>
                             <option value="원룸">원룸</option>
                             <option value="주택">주택</option>
+                        </select>
+
+                        <select id="filterAdStatus" onchange="applyFilters()" class="px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="ALL">광고: 전체</option>
+                            <option value="당근">당근</option>
+                            <option value="네이버">네이버</option>
+                            <option value="네이버 및 당근">네이버 및 당근</option>
+                            <option value="광고대기중">광고대기중</option>
+                        </select>
+
+                        <select id="filterPhotoStatus" onchange="applyFilters()" class="px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="ALL">전체</option>
+                            <option value="YES">있음</option>
+                            <option value="NO">없음</option>
                         </select>
 
                         <select id="propertyManagerFilter" onchange="applyFilters()" class="px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
@@ -3989,6 +4004,8 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             const propertyManagerFilter = document.getElementById('propertyManagerFilter')?.value || 'ALL';
             const statusFilter = document.getElementById('filterStatus').value;
             const floorFilter = document.getElementById('filterFloor').value;
+            const adFilter = document.getElementById('filterAdStatus')?.value || 'ALL';
+            const photoFilter = document.getElementById('filterPhotoStatus')?.value || 'ALL';
             const depositMin = Number(document.getElementById('filterDepositMin')?.value || 0);
             const depositMaxRaw = document.getElementById('filterDepositMax')?.value;
             const rentMin = Number(document.getElementById('filterRentMin')?.value || 0);
@@ -4007,6 +4024,20 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 if (propertyManagerFilter !== 'ALL' && !String(p.agent || '').includes(propertyManagerFilter)) return false;
                 if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
                 if (floorFilter !== 'ALL' && p.floorCategory !== floorFilter) return false;
+                const adValue = String(p.adStatus || '').trim() || '광고대기중';
+                if (adFilter !== 'ALL' && adValue !== adFilter) return false;
+                // 등록 화면에서 저장되는 사진 배열과 사진상태 값을 함께 확인합니다.
+                // 동기화 과정에서 photos 배열이 비어 있어도 photoStatus가 '있음'이면 사진 있음으로 처리합니다.
+                const photoList = Array.isArray(p.photos)
+                    ? p.photos
+                    : (typeof p.photos === 'string' && p.photos.trim() ? [p.photos] : []);
+                const hasPhoto = photoList.some(photo => {
+                    if (photo == null) return false;
+                    if (typeof photo === 'string') return photo.trim().length > 0;
+                    return typeof photo === 'object' && Object.keys(photo).length > 0;
+                }) || String(p.photoStatus || '').trim() === '있음';
+                if (photoFilter === 'YES' && !hasPhoto) return false;
+                if (photoFilter === 'NO' && hasPhoto) return false;
                 const deposit = Number(p.deposit || 0);
                 const rent = Number(p.rent || 0);
                 if (maxRentFilter !== null && rent > maxRentFilter) return false;
@@ -4233,6 +4264,10 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         function resetAllFilters() {
             document.getElementById('searchInput').value = '';
             document.getElementById('filterType').value = 'ALL';
+            const filterAdStatus = document.getElementById('filterAdStatus');
+            if (filterAdStatus) filterAdStatus.value = 'ALL';
+            const filterPhotoStatus = document.getElementById('filterPhotoStatus');
+            if (filterPhotoStatus) filterPhotoStatus.value = 'ALL';
             const propertyManagerFilter = document.getElementById('propertyManagerFilter');
             if (propertyManagerFilter) propertyManagerFilter.value = 'ALL';
             document.getElementById('filterStatus').value = '계약가능';
