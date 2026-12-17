@@ -1116,11 +1116,12 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
                 </div>
             </section>
 
-            <!-- 2. 광고 / 사진 빠른 필터 탭 -->
+            <!-- 2. 매물 유형 탭 -->
             <div id="propertyTypeTabs" class="flex items-center gap-1 border-b border-slate-200 bg-white px-2 pt-2 rounded-t-xl overflow-x-auto">
-                <button type="button" data-quick-filter="ALL" onclick="setPropertyQuickFilter('ALL')" class="property-type-tab active">전체 <span id="tabCountAll">0</span></button>
-                <button type="button" data-quick-filter="AD" onclick="setPropertyQuickFilter('AD')" class="property-type-tab">광고 <span id="tabCountAd">0</span></button>
-                <button type="button" data-quick-filter="PHOTO" onclick="setPropertyQuickFilter('PHOTO')" class="property-type-tab">사진 <span id="tabCountPhoto">0</span></button>
+                <button type="button" data-type-tab="ALL" onclick="setPropertyTypeTab('ALL')" class="property-type-tab active">전체 <span id="tabCountAll">0</span></button>
+                <button type="button" data-type-tab="상가" onclick="setPropertyTypeTab('상가')" class="property-type-tab">상가 <span id="tabCountShop">0</span></button>
+                <button type="button" data-type-tab="원룸" onclick="setPropertyTypeTab('원룸')" class="property-type-tab">원룸 <span id="tabCountOne">0</span></button>
+                <button type="button" data-type-tab="주택" onclick="setPropertyTypeTab('주택')" class="property-type-tab">주택 <span id="tabCountHouse">0</span></button>
             </div>
 
             <!-- 3. 검색 및 다중 필터 바 -->
@@ -2355,7 +2356,6 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         let activeMainTab = 'properties';
         let currentViewMode = 'table';
         let maxRentFilter = null;
-        let activePropertyQuickFilter = 'ALL';
         let activeDrawerPropertyId = null;
         let showContactUnmasked = false;
         let isAdminMode = false;
@@ -3982,7 +3982,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             select.value = Array.from(select.options).some(o => o.value === current) ? current : 'ALL';
         }
 
-        function getFilteredProperties(typeOverride = null, ignoreQuickFilter = false) {
+        function getFilteredProperties(typeOverride = null) {
             updatePropertyManagerFilter();
             const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
             const typeFilter = typeOverride !== null ? typeOverride : document.getElementById('filterType').value;
@@ -4004,14 +4004,6 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
 
             const list = properties.filter(p => {
                 if (typeFilter !== 'ALL' && p.type !== typeFilter) return false;
-                if (!ignoreQuickFilter && activePropertyQuickFilter === 'AD') {
-                    const ad = String(p.adStatus || '').trim();
-                    if (!ad || ad === '광고대기중' || ad.includes('대기') || ad.includes('비공개')) return false;
-                }
-                if (!ignoreQuickFilter && activePropertyQuickFilter === 'PHOTO') {
-                    const hasPhoto = (Array.isArray(p.photos) && p.photos.length > 0) || String(p.photoStatus || '').trim() === '있음';
-                    if (!hasPhoto) return false;
-                }
                 if (propertyManagerFilter !== 'ALL' && !String(p.agent || '').includes(propertyManagerFilter)) return false;
                 if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
                 if (floorFilter !== 'ALL' && p.floorCategory !== floorFilter) return false;
@@ -4206,44 +4198,25 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         }
 
         function updatePropertyTypeTabs() {
-            // 광고/사진 탭의 숫자는 검색어·담당자·상태·금액 등 나머지 조건을 반영합니다.
-            const base = getFilteredProperties(null, true);
-            const counts = {
-                tabCountAll: base.length,
-                tabCountAd: base.filter(p => {
-                    const ad = String(p.adStatus || '').trim();
-                    return !!ad && ad !== '광고대기중' && !ad.includes('대기') && !ad.includes('비공개');
-                }).length,
-                tabCountPhoto: base.filter(p => (Array.isArray(p.photos) && p.photos.length > 0) || String(p.photoStatus || '').trim() === '있음').length
-            };
-            Object.entries(counts).forEach(([id, count]) => {
-                const el = document.getElementById(id);
-                if (el) el.textContent = count.toLocaleString();
-            });
-            document.querySelectorAll('[data-quick-filter]').forEach(btn => {
-                btn.classList.toggle('active', btn.dataset.quickFilter === activePropertyQuickFilter);
-            });
-        }
+            // 각 탭은 전체 등록 건수와 현재 검색/필터 조건에 해당하는 건수를 함께 표시합니다.
+            // 유형별 괄호 안의 숫자를 계산할 때는 해당 탭의 유형 조건만 적용하고,
+            // 담당자·상태·층수·금액·키워드 등 나머지 필터는 그대로 유지합니다.
+            const tabTypes = [
+                { type: 'ALL', id: 'tabCountAll', total: properties.length },
+                { type: '상가', id: 'tabCountShop', total: properties.filter(p => p.type === '상가').length },
+                { type: '원룸', id: 'tabCountOne', total: properties.filter(p => p.type === '원룸').length },
+                { type: '주택', id: 'tabCountHouse', total: properties.filter(p => p.type === '주택').length }
+            ];
 
-        function setPropertyQuickFilter(filter) {
-            activePropertyQuickFilter = ['ALL', 'AD', 'PHOTO'].includes(filter) ? filter : 'ALL';
-            switchMainWorkspaceTab('properties');
-            applyFilters();
-        }
-
-        function setPropertyTypeTab(type) {
-            // 기존 좌측 메뉴의 유형별 바로가기는 계속 사용할 수 있도록 유지합니다.
-            const selectedType = type || 'ALL';
-            const select = document.getElementById('filterType');
-            if (select) select.value = selectedType;
-            switchMainWorkspaceTab('properties');
-            document.querySelectorAll('#hlSidebar [data-side-type]').forEach(btn => {
-                const isActive = btn.dataset.sideType === selectedType;
-                btn.classList.toggle('active', isActive);
-                if (isActive) btn.setAttribute('aria-current', 'page');
-                else btn.removeAttribute('aria-current');
+            tabTypes.forEach(item => {
+                const el = document.getElementById(item.id);
+                if (!el) return;
+                const matchedCount = getFilteredProperties(item.type).length;
+                el.textContent = `${item.total.toLocaleString()}(${matchedCount.toLocaleString()})`;
             });
-            applyFilters();
+
+            const current = document.getElementById('filterType')?.value || 'ALL';
+            document.querySelectorAll('.property-type-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.typeTab === current));
         }
 
         function applyFilters() { renderAll(); }
@@ -4260,7 +4233,6 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         function resetAllFilters() {
             document.getElementById('searchInput').value = '';
             document.getElementById('filterType').value = 'ALL';
-            activePropertyQuickFilter = 'ALL';
             const propertyManagerFilter = document.getElementById('propertyManagerFilter');
             if (propertyManagerFilter) propertyManagerFilter.value = 'ALL';
             document.getElementById('filterStatus').value = '계약가능';
