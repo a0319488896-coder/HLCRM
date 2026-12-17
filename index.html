@@ -3623,6 +3623,16 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 payload = { action: 'SYNC_STAFF', staffAccounts: JSON.parse(JSON.stringify(staffAccounts || [])) };
             } else if (changedType === 'admin') {
                 payload = { action: 'SYNC_ADMIN', adminPassword: sharedAdminPassword || localStorage.getItem(ADMIN_PWD_KEY) || '' };
+            } else if (changedType === 'manual') {
+                // 일반 수동 동기화는 오래된 PC의 매물 전체 목록으로 서버 매물을 덮지 않습니다.
+                // 매물은 등록/수정/삭제 시 개별 저장되므로 여기서는 다른 설정 데이터만 동기화합니다.
+                payload = {
+                    action: 'BULK_SYNC',
+                    customers: JSON.parse(JSON.stringify(customers || [])),
+                    contracts: JSON.parse(JSON.stringify(contracts || [])),
+                    staffAccounts: JSON.parse(JSON.stringify(staffAccounts || [])),
+                    adminPassword: sharedAdminPassword || localStorage.getItem(ADMIN_PWD_KEY) || ''
+                };
             } else {
                 payload = {
                     action: 'BULK_SYNC',
@@ -3670,9 +3680,9 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 if (box) {
                     box.classList.remove('hidden');
                     box.className = 'text-xs p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800';
-                    box.textContent = `✓ 구글 시트 일괄 저장 완료 (매물 ${properties.length}건 · 고객 ${customers.length}건 · 직원 ${staffAccounts.length}명)`;
+                    box.textContent = `✓ 구글 시트 설정 동기화 완료 (매물은 개별 저장 방식으로 유지 · 고객 ${customers.length}건 · 직원 ${staffAccounts.length}명)`;
                 }
-                showToast('구글 시트에 매물·고객·직원·관리자 설정을 저장했습니다.');
+                showToast('구글 시트에 고객·계약·직원·관리자 설정을 동기화했습니다. 매물 데이터는 기존 서버 내용을 보호했습니다.');
             } catch (err) {
                 showToast(`구글 시트 저장 오류: ${err.message}`, 'error');
             }
@@ -3706,6 +3716,12 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
 
         async function bulkSyncLocalToServer() {
             if (!requireAdminGuard()) return;
+            // Google Sheets 공유 모드에서는 오래된 로컬 매물 목록을 전체 덮어쓰지 않습니다.
+            if (serverConfig.mode === 'gdrive' && getActiveGdriveUrl()) {
+                const ok = await syncAllDataToGoogleSheets('manual');
+                if (ok) showToast('설정 데이터 동기화 완료. 매물 전체 목록은 덮어쓰지 않았습니다.');
+                return;
+            }
             const baseUrl = document.getElementById('cfgServerBaseUrl').value.trim().replace(/\/+$/, '');
             const endpoint = document.getElementById('cfgListingsEndpoint').value.trim() || '/api/listings';
             const adminPassword = localStorage.getItem(ADMIN_PWD_KEY) || '1234';
@@ -3723,7 +3739,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 if (serverConfig.mode === 'gdrive' && getActiveGdriveUrl()) {
                     let body;
                     if (action === 'UPSERT' && payloadObj.property) {
-                        body = { action: 'UPSERT_LISTING', listing: payloadObj.property };
+                        body = { action: 'UPSERT_LISTING', listing: payloadObj.property, isNew: !!payloadObj.isNew };
                     } else if (action === 'DELETE' && payloadObj.propertyId) {
                         body = { action: 'DELETE_LISTING', id: payloadObj.propertyId };
                     } else {
@@ -3795,6 +3811,21 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         function handlePhotoFilesSelected(e) {
             if (e.target.files?.length) processUploadedPhotoFiles(e.target.files);
             e.target.value = '';
+        }
+
+
+        async function reserveListingIdOnServer(type, requestedId, isCustom) {
+            const url = getActiveGdriveUrl();
+            if (!url) throw new Error('Google Apps Script 웹 앱 주소가 없습니다.');
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'RESERVE_LISTING_ID', type, requestedId, isCustom: !!isCustom })
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!data?.ok || !data.id) throw new Error(data?.error || '매물번호를 서버에서 발급받지 못했습니다.');
+            return String(data.id);
         }
 
         async function uploadPhotoToGoogleDrive(photo, listingId) {
@@ -4412,9 +4443,24 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             e.preventDefault();
             const editId = document.getElementById('formPropertyId').value;
             const customCode = (document.getElementById('formPropertyCode').value || '').trim();
-            const finalId = customCode || editId || getNextPropertyCode(document.getElementById('formType').value);
+            const propertyType = document.getElementById('formType').value;
+            const localSuggestedCode = getNextPropertyCode(propertyType);
+            let finalId = customCode || editId || localSuggestedCode;
 
-            const duplicateExists = properties.some(p => p.id === finalId && p.id !== editId);
+            // Google Sheets 사용 시 신규 번호는 서버에서 먼저 예약합니다.
+            // 자동 표시된 번호가 다른 PC에서 이미 발급됐다면 서버가 다음 번호를 안전하게 배정합니다.
+            if (!editId && serverConfig.mode === 'gdrive' && getActiveGdriveUrl()) {
+                try {
+                    const isCustomCode = !!customCode && customCode.toUpperCase() !== localSuggestedCode.toUpperCase();
+                    finalId = await reserveListingIdOnServer(propertyType, finalId, isCustomCode);
+                    document.getElementById('formPropertyCode').value = finalId;
+                } catch (reserveErr) {
+                    showToast(`매물번호 발급 실패: ${reserveErr.message}`, 'error');
+                    return;
+                }
+            }
+
+            const duplicateExists = properties.some(p => String(p.id || '').toUpperCase() === finalId.toUpperCase() && p.id !== editId);
             if (duplicateExists) {
                 showToast(`이미 사용 중인 매물번호(${finalId})입니다. 다른 번호를 입력해 주세요.`, 'error');
                 return;
@@ -4495,7 +4541,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 showToast('새 매물이 등록되었습니다.');
             }
             saveToStorage();
-            if (targetProp) syncPropertyWithServer('UPSERT', { property: targetProp });
+            if (targetProp) syncPropertyWithServer('UPSERT', { property: targetProp, isNew: !editId });
             closePropertyModal();
             renderAll();
         }
