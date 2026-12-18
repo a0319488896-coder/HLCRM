@@ -1170,7 +1170,7 @@ header > div:nth-child(2) > div{padding-top:3px !important;padding-bottom:3px !i
                 <div class="flex flex-col lg:flex-row gap-3">
                     <div class="relative flex-1">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                        <input type="text" id="searchInput" oninput="applyFilters()" placeholder="매물명·주소·담당자 검색" class="w-full pl-10 pr-9 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent transition">
+                        <input type="text" id="searchInput" oninput="applyFilters()" placeholder="매물명·주소·담당자·연락처 검색" class="w-full pl-10 pr-9 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent transition">
                         <button type="button" id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                             <i data-lucide="x-circle" class="w-4 h-4"></i>
                         </button>
@@ -4096,8 +4096,10 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 if (rent < rentMin || rent > rentMax) return false;
 
                 if (keyword) {
-                    const hay = [p.id, p.adStatus, p.title, p.address, p.rooms, p.bathrooms, p.recommendedUse, p.agent, p.description, p.floorText, ...(p.memos || []).map(m => m.text)].join(' ').toLowerCase();
-                    if (!hay.includes(keyword)) return false;
+                    const hay = [p.id, p.adStatus, p.title, p.address, p.rooms, p.bathrooms, p.recommendedUse, p.agent, p.ownerContact, p.description, p.floorText, ...(p.memos || []).map(m => m.text)].join(' ').toLowerCase();
+                    const keywordDigits = keyword.replace(/\D/g, '');
+                    const contactDigits = String(p.ownerContact || '').replace(/\D/g, '');
+                    if (!hay.includes(keyword) && !(keywordDigits && contactDigits.includes(keywordDigits))) return false;
                 }
                 return true;
             });
@@ -4138,7 +4140,12 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             const emptyState = document.getElementById('emptyState');
 
             if (filtered.length === 0) {
-                tableWrapper.classList.add('hidden'); cardWrapper.classList.add('hidden'); emptyState.classList.remove('hidden');
+                const tableBody = document.getElementById('propertyTableBody');
+                if (tableBody) tableBody.innerHTML = '';
+                cardWrapper.innerHTML = '';
+                tableWrapper.classList.add('hidden');
+                cardWrapper.classList.add('hidden');
+                emptyState.classList.remove('hidden');
             } else {
                 emptyState.classList.add('hidden');
                 if (currentViewMode === 'table') {
@@ -5087,6 +5094,16 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
     border:3px solid #dbe3ee !important;
     border-radius:5px !important;
   }
+}
+</style>
+
+
+<style id="hl-52th-empty-search-fix">
+/* 검색 결과가 없을 때 #tableViewWrapper가 display:block !important 때문에 남는 현상 수정 */
+#tableViewWrapper.hidden,
+#cardViewWrapper.hidden,
+#emptyState.hidden {
+  display: none !important;
 }
 </style>
 
