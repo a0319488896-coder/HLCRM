@@ -4096,9 +4096,9 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 if (rent < rentMin || rent > rentMax) return false;
 
                 if (keyword) {
-                    const hay = [p.id, p.adStatus, p.title, p.address, p.rooms, p.bathrooms, p.recommendedUse, p.agent, p.ownerContact, p.description, p.floorText, ...(p.memos || []).map(m => m.text)].join(' ').toLowerCase();
+                    const hay = [p.id, p.adStatus, p.title, p.address, p.rooms, p.bathrooms, p.recommendedUse, p.agent, p.ownerContact, p.tenantContact, p.description, p.floorText, ...(p.memos || []).map(m => m.text)].join(' ').toLowerCase();
                     const keywordDigits = keyword.replace(/\D/g, '');
-                    const contactDigits = String(p.ownerContact || '').replace(/\D/g, '');
+                    const contactDigits = `${String(p.ownerContact || '')} ${String(p.tenantContact || '')}`.replace(/\D/g, '');
                     if (!hay.includes(keyword) && !(keywordDigits && contactDigits.includes(keywordDigits))) return false;
                 }
                 return true;
@@ -5107,8 +5107,8 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
 }
 </style>
 
-</body>
-</html><style id="hl-6th-width-fix">
+
+<style id="hl-6th-width-fix">
 /* 6차: 좌측 메뉴가 잘리지 않고, 매물표는 최대한 촘촘하게 */
 :root{--hl-side:168px !important;}
 #hlSidebar{width:var(--hl-side) !important;}
@@ -5494,3 +5494,6 @@ function toggleDataMenu() {
   #tableViewWrapper thead th { position:sticky !important; top:0 !important; z-index:9 !important; }
 }
 </style>
+</body>
+
+</html>
