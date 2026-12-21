@@ -2434,6 +2434,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         let currentViewMode = 'table';
         let maxRentFilter = null;
         let activeDrawerPropertyId = null;
+        let activeDrawerCustomerId = null;
         let showContactUnmasked = false;
         let isAdminMode = false;
         let staffAccounts = [];
@@ -3081,9 +3082,9 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             tbody.innerHTML = list.map(c => {
                 const prio = c.priority || '2순위';
                 return `
-                <tr class="hover:bg-emerald-50/30 transition">
+                <tr onclick="openCustomerDetailDrawer('${c.id}')" class="hover:bg-emerald-50/30 transition cursor-pointer">
                     <td class="py-3 px-3.5 whitespace-nowrap"><span class="px-2 py-0.5 text-xs font-bold rounded-md ${getPriorityBadge(prio)}">${escapeHTML(prio)}</span></td>
-                    <td class="py-3 px-3.5 text-center whitespace-nowrap">
+                    <td class="py-3 px-3.5 text-center whitespace-nowrap" onclick="event.stopPropagation()">
                         <div class="inline-flex items-center justify-center gap-1">
                             <button type="button" onclick="openCustomerModal('${c.id}')" class="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition" title="고객 수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>수정</span></button>
                             <button type="button" onclick="openConfirmModal('고객 삭제', '${escapeHTML(c.manager)} 고객 정보를 삭제하시겠습니까?', () => deleteCustomer('${c.id}'))" class="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-md transition" title="고객 삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>삭제</span></button>
@@ -3176,14 +3177,89 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             saveCustomersToStorage();
             closeCustomerModal();
             renderCustomersList();
+            if (activeDrawerCustomerId) {
+                const updatedCust = customers.find(c => c.id === activeDrawerCustomerId);
+                if (updatedCust) renderCustomerDetailDrawerContent(updatedCust);
+                else closeDetailDrawer();
+            }
         }
 
         function deleteCustomer(id) {
             customers = customers.filter(c => c.id !== id);
             saveCustomersToStorage();
+            if (activeDrawerCustomerId === id) closeDetailDrawer();
             renderCustomersList();
             showToast('고객 정보가 삭제되었습니다.');
         }
+        function openCustomerDetailDrawer(id) {
+            const cust = customers.find(c => c.id === id);
+            if (!cust) return;
+            activeDrawerPropertyId = null;
+            activeDrawerCustomerId = id;
+            renderCustomerDetailDrawerContent(cust);
+            document.getElementById('detailDrawerBackdrop').classList.remove('hidden');
+            document.getElementById('detailDrawer').classList.remove('translate-x-full');
+            lucide.createIcons();
+        }
+
+        function renderCustomerDetailDrawerContent(c) {
+            const prio = c.priority || '2순위';
+            const getPriorityBadge = (p) => {
+                if (p === '1순위') return 'bg-rose-100 text-rose-800 border border-rose-200';
+                if (p === '2순위') return 'bg-brand-100 text-brand-800 border border-brand-200';
+                if (p === '3순위') return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+                return 'bg-slate-100 text-slate-600 border border-slate-200';
+            };
+            document.getElementById('drawerTypeBadge').textContent = prio;
+            document.getElementById('drawerTypeBadge').className = `px-2.5 py-1 text-xs font-bold rounded-lg ${getPriorityBadge(prio)}`;
+            document.getElementById('drawerIdText').textContent = `#${c.id}`;
+            document.getElementById('drawerEditBtn').onclick = () => openCustomerModal(c.id);
+            document.getElementById('drawerDeleteBtn').onclick = () => openConfirmModal('고객 삭제', `'${escapeHTML(c.manager || '미지정')}' 담당 고객 정보를 삭제하시겠습니까?`, () => deleteCustomer(c.id));
+
+            document.getElementById('drawerContent').innerHTML = `
+                <div>
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900">${escapeHTML(c.phone || '연락처 미등록')}</h2>
+                            <p class="text-sm text-slate-500 mt-1">담당자: <strong class="text-slate-800 ${getManagerColorClass(c.manager)} px-1.5 py-0.5 rounded">${escapeHTML(c.manager || '미지정')}</strong></p>
+                        </div>
+                        <span class="px-3 py-1.5 text-xs font-bold rounded-xl ${getPriorityBadge(prio)} shrink-0">${escapeHTML(prio)}</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 bg-emerald-50/60 p-4 rounded-2xl border border-emerald-100">
+                    <div>
+                        <span class="text-xs text-slate-500 block">희망 보증금 / 월세</span>
+                        <strong class="text-base text-emerald-700">${escapeHTML(c.deposit || '-')} / ${escapeHTML(c.rent || '-')}</strong>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-500 block">권리금</span>
+                        <strong class="text-sm text-amber-800">${escapeHTML(c.premium || '-')}</strong>
+                    </div>
+                </div>
+                <div class="bg-white border rounded-2xl divide-y text-sm">
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">고객번호</span><span class="font-mono font-bold text-slate-800">${escapeHTML(c.id)}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">최초문의매물</span><span class="text-right font-medium text-slate-800">${escapeHTML(c.firstProperty || '-')}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">최초문의일</span><span class="text-right">${escapeHTML(c.inquiryDate || '-')}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">선호지역</span><span class="text-right">${escapeHTML(c.preferredArea || '-')}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">희망 층수</span><span class="text-right">${escapeHTML(c.floor || '-')}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">희망 평수</span><span class="text-right">${escapeHTML(c.areaPyeong || '-')}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">입주예정일</span><span class="text-right font-semibold text-slate-800">${escapeHTML(c.moveInDate || '-')}</span></div>
+                    <div class="px-4 py-2.5 flex justify-between gap-4"><span class="text-slate-500 shrink-0">업종</span><span class="text-right"><span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 text-slate-700">${escapeHTML(c.industry || '-')}</span></span></div>
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-500 mb-1.5">필수조건</h3>
+                        <p class="text-sm text-slate-800 bg-slate-50 p-4 rounded-2xl border border-slate-100 whitespace-pre-line">${escapeHTML(c.requiredCond || '-')}</p>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-500 mb-1.5">기타 / 상담 메모</h3>
+                        <p class="text-sm text-slate-700 bg-slate-50 p-4 rounded-2xl border border-slate-100 whitespace-pre-line">${escapeHTML(c.etc || '-')}</p>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
 
         function updateStorageStatusBadge() {
             const dot = document.getElementById('storageStatusDot');
@@ -4377,6 +4453,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
         function openDetailDrawer(id) {
             const prop = properties.find(p => p.id === id);
             if (!prop) return;
+            activeDrawerCustomerId = null;
             activeDrawerPropertyId = id;
             showContactUnmasked = false;
             renderDetailDrawerContent(prop);
@@ -4387,6 +4464,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
 
         function closeDetailDrawer() {
             activeDrawerPropertyId = null;
+            activeDrawerCustomerId = null;
             document.getElementById('detailDrawerBackdrop').classList.add('hidden');
             document.getElementById('detailDrawer').classList.add('translate-x-full');
         }
