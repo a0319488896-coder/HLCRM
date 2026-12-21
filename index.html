@@ -4166,6 +4166,19 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             lucide.createIcons();
         }
 
+        function getLastCheckedColorClass(dateStr) {
+            if (!dateStr) return '';
+            const cleaned = String(dateStr).trim().replace(/\./g, '-').slice(0, 10);
+            const parsed = new Date(cleaned + 'T00:00:00');
+            if (isNaN(parsed.getTime())) return '';
+
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const diffDays = Math.floor((today - parsed) / (1000 * 60 * 60 * 24));
+
+            return diffDays <= 30 ? 'hl-check-green' : 'hl-check-pink';
+        }
+
         function renderTableView(list) {
             const tableView = document.getElementById('propertyTableBody');
             tableView.innerHTML = list.map(p => {
@@ -4173,7 +4186,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 const photoText = p.photoStatus || ((p.photos || []).length ? '있음' : '없음');
                 return `
                 <tr onclick="openDetailDrawer('${p.id}')" class="excel-row hover:bg-blue-50 cursor-pointer group">
-                    <td class="excel-td">${escapeHTML(p.lastCheckedDate || '-')}</td>
+                    <td class="excel-td ${getLastCheckedColorClass(p.lastCheckedDate)}" title="${escapeHTML(p.lastCheckedDate || '')}">${escapeHTML(p.lastCheckedDate || '-')}</td>
                     <td class="excel-td" onclick="event.stopPropagation()">
                         <select onchange="quickChangeStatus('${p.id}', this.value)" class="status-mini ${getStatusBadgeStyle(p.status)}">
                             <option value="계약가능" ${p.status === '계약가능' ? 'selected' : ''}>계약가능</option>
@@ -5497,12 +5510,27 @@ function toggleDataMenu() {
 
 
 <style id="hl-last-checked-col-only">
-/* 최근확인일을 1열(맨 앞)으로 이동하고 너비 고정, 나머지 열 크기는 기존 값 그대로 유지 */
+/* 최근확인일 1열 너비 2/3 수준(64px)으로 축소 */
 #tableViewWrapper th:nth-child(1),
 #tableViewWrapper td:nth-child(1) {
-  width: 96px !important;
-  min-width: 96px !important;
-  max-width: 96px !important;
+  width: 64px !important;
+  min-width: 64px !important;
+  max-width: 64px !important;
+  font-size: 10px !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  letter-spacing: -0.04em;
+}
+/* 30일 이내: 녹색 / 30일 초과: 핑크색 */
+.hl-check-green {
+  background: #dcfce7 !important;
+  color: #166534 !important;
+  font-weight: 700 !important;
+}
+.hl-check-pink {
+  background: #fce7f3 !important;
+  color: #9d174d !important;
+  font-weight: 700 !important;
 }
 </style>
 
