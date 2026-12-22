@@ -3167,26 +3167,54 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 requiredCond: document.getElementById('custRequiredCond').value.trim(),
                 etc: document.getElementById('custEtc').value.trim()
             };
+
+            let savedCustomer;
             if (editId) {
-                const idx = customers.findIndex(c => c.id === editId);
-                if (idx !== -1) { customers[idx] = { ...customers[idx], ...payload }; showToast('고객 정보가 수정되었습니다.'); }
+                const idx = customers.findIndex(c => String(c.id) === String(editId));
+                if (idx !== -1) {
+                    customers[idx] = { ...customers[idx], ...payload };
+                    savedCustomer = { ...customers[idx] };
+                    showToast('고객 정보가 수정되었습니다.');
+                }
             } else {
-                customers.unshift({ id: 'C-' + String(Date.now()).slice(-5), ...payload });
+                savedCustomer = { id: makeCustomerId(), ...payload, createdAt: new Date().toISOString() };
+                customers.unshift(savedCustomer);
                 showToast('새 고객이 등록되었습니다.');
             }
-            saveCustomersToStorage();
+
+            // 로컬 표시/백업은 즉시 처리하고, 서버에는 해당 고객 1건만 전송합니다.
+            try {
+                localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
+                schedulePcFolderAutoSave();
+            } catch (err) {
+                showToast('고객 데이터 로컬 저장 중 오류가 발생했습니다.', 'error');
+            }
+            if (savedCustomer && cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
+                void sendCustomerMutationToGoogleSheets('UPSERT_CUSTOMER', savedCustomer)
+                    .catch(err => showToast(`고객 서버 저장 실패: ${err.message}`, 'error'));
+            }
+
             closeCustomerModal();
             renderCustomersList();
             if (activeDrawerCustomerId) {
-                const updatedCust = customers.find(c => c.id === activeDrawerCustomerId);
+                const updatedCust = customers.find(c => String(c.id) === String(activeDrawerCustomerId));
                 if (updatedCust) renderCustomerDetailDrawerContent(updatedCust);
                 else closeDetailDrawer();
             }
         }
 
         function deleteCustomer(id) {
-            customers = customers.filter(c => c.id !== id);
-            saveCustomersToStorage();
+            customers = customers.filter(c => String(c.id) !== String(id));
+            try {
+                localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
+                schedulePcFolderAutoSave();
+            } catch (err) {
+                showToast('고객 데이터 로컬 저장 중 오류가 발생했습니다.', 'error');
+            }
+            if (cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
+                void sendCustomerMutationToGoogleSheets('DELETE_CUSTOMER', id)
+                    .catch(err => showToast(`고객 삭제 서버 반영 실패: ${err.message}`, 'error'));
+            }
             if (activeDrawerCustomerId === id) closeDetailDrawer();
             renderCustomersList();
             showToast('고객 정보가 삭제되었습니다.');
@@ -3775,7 +3803,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             // 변경된 종류만 전송합니다. 다른 PC의 최신 매물/고객/계약을 낡은 로컬 사본으로 덮지 않습니다.
             let payload;
             if (changedType === 'customers') {
-                payload = { action: 'SYNC_CUSTOMERS', customers: JSON.parse(JSON.stringify(customers || [])) };
+                payload = { action: 'SYNC_CUSTOMERS', customers: JSON.parse(JSON.stringify(customers || [])) }; // 서버에서 ID 기준 병합 처리
             } else if (changedType === 'contracts') {
                 payload = { action: 'SYNC_CONTRACTS', contracts: JSON.parse(JSON.stringify(contracts || [])) };
             } else if (changedType === 'staff') {
@@ -3824,6 +3852,36 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 showToast(`공유 데이터 저장 실패: ${err.message}`, 'error');
                 return false;
             }
+        }
+
+        // 고객은 전체 목록 덮어쓰기 대신 고유 ID 기준으로 한 명씩 저장/삭제합니다.
+        function makeCustomerId() {
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return 'C-' + window.crypto.randomUUID();
+            }
+            return 'C-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+        }
+
+        async function sendCustomerMutationToGoogleSheets(action, customerOrId) {
+            const url = getActiveGdriveUrl();
+            if (!url || !cloudSyncReady || serverConfig.mode !== 'gdrive') return true;
+            const payload = action === 'UPSERT_CUSTOMER'
+                ? { action, customer: JSON.parse(JSON.stringify(customerOrId)) }
+                : { action, id: String(customerOrId || '') };
+            const task = cloudSyncPromise.then(async () => {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok || !data || data.ok !== true) {
+                    throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
+                }
+                return true;
+            });
+            cloudSyncPromise = task.catch(() => false);
+            return await task;
         }
 
         async function pushLocalToGoogleDrive() {
