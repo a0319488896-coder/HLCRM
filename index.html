@@ -362,15 +362,15 @@ body { overflow-x:hidden; }
 #tableViewWrapper th:nth-child(9),#tableViewWrapper td:nth-child(9){width:78px!important;min-width:78px!important}
 #tableViewWrapper th:nth-child(10),#tableViewWrapper td:nth-child(10){width:68px!important;min-width:68px!important}
 #tableViewWrapper th:nth-child(11),#tableViewWrapper td:nth-child(11){width:78px!important;min-width:78px!important}
-#tableViewWrapper th:nth-child(12),#tableViewWrapper td:nth-child(12){width:150px!important;min-width:150px!important}
-#tableViewWrapper th:nth-child(13),#tableViewWrapper td:nth-child(13){width:125px!important;min-width:125px!important}
+#tableViewWrapper th:nth-child(13),#tableViewWrapper td:nth-child(13){width:150px!important;min-width:150px!important}
 #tableViewWrapper th:nth-child(14),#tableViewWrapper td:nth-child(14){width:125px!important;min-width:125px!important}
-#tableViewWrapper th:nth-child(15),#tableViewWrapper td:nth-child(15){width:95px!important;min-width:95px!important}
-#tableViewWrapper th:nth-child(16),#tableViewWrapper td:nth-child(16){width:70px!important;min-width:70px!important}
-#tableViewWrapper th:nth-child(17),#tableViewWrapper td:nth-child(17){width:60px!important;min-width:60px!important}
-#tableViewWrapper th:nth-child(18),#tableViewWrapper td:nth-child(18){width:70px!important;min-width:70px!important}
-#tableViewWrapper th:nth-child(19),#tableViewWrapper td:nth-child(19){width:150px!important;min-width:150px!important}
-#tableViewWrapper th:nth-child(20),#tableViewWrapper td:nth-child(20){width:90px!important;min-width:90px!important}
+#tableViewWrapper th:nth-child(15),#tableViewWrapper td:nth-child(15){width:125px!important;min-width:125px!important}
+#tableViewWrapper th:nth-child(16),#tableViewWrapper td:nth-child(16){width:95px!important;min-width:95px!important}
+#tableViewWrapper th:nth-child(17),#tableViewWrapper td:nth-child(17){width:70px!important;min-width:70px!important}
+#tableViewWrapper th:nth-child(18),#tableViewWrapper td:nth-child(18){width:60px!important;min-width:60px!important}
+#tableViewWrapper th:nth-child(19),#tableViewWrapper td:nth-child(19){width:70px!important;min-width:70px!important}
+#tableViewWrapper th:nth-child(20),#tableViewWrapper td:nth-child(20){width:150px!important;min-width:150px!important}
+#tableViewWrapper th:nth-child(12),#tableViewWrapper td:nth-child(12){width:90px!important;min-width:90px!important}
 #tableViewWrapper th:nth-child(21),#tableViewWrapper td:nth-child(21){width:90px!important;min-width:90px!important}
 #tableViewWrapper th:nth-child(22),#tableViewWrapper td:nth-child(22){width:105px!important;min-width:105px!important}
 #tableViewWrapper th:nth-child(23),#tableViewWrapper td:nth-child(23){width:280px!important;min-width:280px!important}
@@ -432,7 +432,7 @@ body { overflow-x:hidden; }
     table-layout:fixed !important;
   }
   /* 열 폭 재조정: 제한업종을 크게 줄이고 기타내용은 충분히 유지 */
-  #tableViewWrapper th:nth-child(19),#tableViewWrapper td:nth-child(19){width:85px!important;min-width:85px!important;}
+  #tableViewWrapper th:nth-child(20),#tableViewWrapper td:nth-child(20){width:85px!important;min-width:85px!important;}
   #tableViewWrapper th:nth-child(23),#tableViewWrapper td:nth-child(23){width:360px!important;min-width:360px!important;}
   #tableViewWrapper table{width:2178px !important;min-width:2178px !important;}
   #tableViewWrapper .excel-td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -1342,6 +1342,7 @@ body.hl-sidebar-collapsed #hlSideAdminArea #dataMenuDropdown { left: 34px !impor
                                     <th class="excel-th">보증금</th>
                                     <th class="excel-th">월세</th>
                                     <th class="excel-th">권리금</th>
+                                    <th class="excel-th">관리비</th>
                                     <th class="excel-th">매물명</th>
                                     <th class="excel-th">임대인연락처</th>
                                     <th class="excel-th">임차인 연락처</th>
@@ -1350,7 +1351,6 @@ body.hl-sidebar-collapsed #hlSideAdminArea #dataMenuDropdown { left: 34px !impor
                                     <th class="excel-th">수도</th>
                                     <th class="excel-th">가스</th>
                                     <th class="excel-th">제한업종</th>
-                                    <th class="excel-th">관리비</th>
 <th class="excel-th">입주가능일</th>
                                 </tr>
                             </thead>
@@ -4354,6 +4354,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                     <td class="excel-td whitespace-nowrap">${formatMoney(p.deposit)}</td>
                     <td class="excel-td whitespace-nowrap">${formatMoney(p.rent)}</td>
                     <td class="excel-td whitespace-nowrap">${Number(p.premium) > 0 ? `${formatMoney(p.premium)}만` : '무권리'}</td>
+                    <td class="excel-td">${escapeHTML(p.maintenance || '-')}</td>
                     <td class="excel-td font-semibold" title="${escapeHTML(p.title || '')}">${escapeHTML(p.title || '-')}</td>
                     <td class="excel-td whitespace-nowrap">${escapeHTML(p.ownerContact || '-')}</td>
                     <td class="excel-td whitespace-nowrap">${escapeHTML(p.tenantContact || '-')}</td>
@@ -4362,7 +4363,6 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                     <td class="excel-td">${escapeHTML(p.water || '-')}</td>
                     <td class="excel-td">${escapeHTML(p.gas || '-')}</td>
                     <td class="excel-td" title="${escapeHTML(p.recommendedUse || '')}">${escapeHTML(p.recommendedUse || '-')}</td>
-                    <td class="excel-td">${escapeHTML(p.maintenance || '-')}</td>
 <td class="excel-td">${escapeHTML(p.moveIn || '-')}</td>
                 </tr>`;
             }).join('');
@@ -5280,10 +5280,10 @@ header,main{margin-left:var(--hl-side) !important;width:calc(100% - var(--hl-sid
 #tableViewWrapper th:nth-child(9),#tableViewWrapper td:nth-child(9){width:62px !important;}
 #tableViewWrapper th:nth-child(10),#tableViewWrapper td:nth-child(10){width:104px !important;}
 #tableViewWrapper th:nth-child(11),#tableViewWrapper td:nth-child(11){width:62px !important;}
-#tableViewWrapper th:nth-child(12),#tableViewWrapper td:nth-child(12){width:72px !important;}
 #tableViewWrapper th:nth-child(13),#tableViewWrapper td:nth-child(13){width:72px !important;}
-#tableViewWrapper th:nth-child(14),#tableViewWrapper td:nth-child(14){width:82px !important;}
-#tableViewWrapper th:nth-child(15),#tableViewWrapper td:nth-child(15){width:48px !important;}
+#tableViewWrapper th:nth-child(14),#tableViewWrapper td:nth-child(14){width:72px !important;}
+#tableViewWrapper th:nth-child(15),#tableViewWrapper td:nth-child(15){width:82px !important;}
+#tableViewWrapper th:nth-child(16),#tableViewWrapper td:nth-child(16){width:48px !important;}
 #propertyTableBody .type-mini,#propertyTableBody .status-mini{font-size:10px !important;padding:2px 3px !important;}
 @media (min-width:901px) and (max-width:1365px){:root{--hl-side:168px !important;}header,main{width:calc(100% - var(--hl-side)) !important;}#tableViewWrapper table{min-width:1000px !important;}}
 @media (max-width:900px){:root{--hl-side:62px !important;}header,main{width:calc(100% - var(--hl-side)) !important;}.hl-side-slogan{display:none !important;}}
@@ -5307,14 +5307,14 @@ header,main{margin-left:var(--hl-side) !important;width:calc(100% - var(--hl-sid
 #tableViewWrapper th:nth-child(9),#tableViewWrapper td:nth-child(9){width:70px !important;}
 #tableViewWrapper th:nth-child(10),#tableViewWrapper td:nth-child(10){width:60px !important;}
 #tableViewWrapper th:nth-child(11),#tableViewWrapper td:nth-child(11){width:62px !important;}
-#tableViewWrapper th:nth-child(12),#tableViewWrapper td:nth-child(12){width:110px !important;}
-#tableViewWrapper th:nth-child(13),#tableViewWrapper td:nth-child(13),#tableViewWrapper th:nth-child(14),#tableViewWrapper td:nth-child(14){width:115px !important;}
-#tableViewWrapper th:nth-child(15),#tableViewWrapper td:nth-child(15){width:82px !important;}
-#tableViewWrapper th:nth-child(16),#tableViewWrapper td:nth-child(16){width:68px !important;}
-#tableViewWrapper th:nth-child(17),#tableViewWrapper td:nth-child(17){width:52px !important;}
-#tableViewWrapper th:nth-child(18),#tableViewWrapper td:nth-child(18){width:60px !important;}
-#tableViewWrapper th:nth-child(19),#tableViewWrapper td:nth-child(19){width:78px !important;}
-#tableViewWrapper th:nth-child(20),#tableViewWrapper td:nth-child(20){width:55px !important;}
+#tableViewWrapper th:nth-child(13),#tableViewWrapper td:nth-child(13){width:110px !important;}
+#tableViewWrapper th:nth-child(14),#tableViewWrapper td:nth-child(14),#tableViewWrapper th:nth-child(15),#tableViewWrapper td:nth-child(15){width:115px !important;}
+#tableViewWrapper th:nth-child(16),#tableViewWrapper td:nth-child(16){width:82px !important;}
+#tableViewWrapper th:nth-child(17),#tableViewWrapper td:nth-child(17){width:68px !important;}
+#tableViewWrapper th:nth-child(18),#tableViewWrapper td:nth-child(18){width:52px !important;}
+#tableViewWrapper th:nth-child(19),#tableViewWrapper td:nth-child(19){width:60px !important;}
+#tableViewWrapper th:nth-child(20),#tableViewWrapper td:nth-child(20){width:78px !important;}
+#tableViewWrapper th:nth-child(12),#tableViewWrapper td:nth-child(12){width:55px !important;}
 #tableViewWrapper th:nth-child(21),#tableViewWrapper td:nth-child(21){width:78px !important;}
 #tableViewWrapper th:nth-child(22),#tableViewWrapper td:nth-child(22){width:90px !important;}
 #tableViewWrapper th:nth-child(23),#tableViewWrapper td:nth-child(23){width:360px !important;}
@@ -5326,7 +5326,7 @@ header,main{margin-left:var(--hl-side) !important;width:calc(100% - var(--hl-sid
 /* 13차: 사진/매물명 축소, 담당자 확대, 마지막 매물특징 끝까지 표시 */
 #tableViewWrapper th:nth-child(3),#tableViewWrapper td:nth-child(3){width:70px !important;min-width:70px !important;}
 #tableViewWrapper th:nth-child(6),#tableViewWrapper td:nth-child(6){width:36px !important;min-width:36px !important;}
-#tableViewWrapper th:nth-child(12),#tableViewWrapper td:nth-child(12){width:74px !important;min-width:74px !important;}
+#tableViewWrapper th:nth-child(13),#tableViewWrapper td:nth-child(13){width:74px !important;min-width:74px !important;}
 #tableViewWrapper th:nth-child(23),#tableViewWrapper td:nth-child(23){width:420px !important;min-width:420px !important;}
 #tableViewWrapper > div{overflow-x:scroll !important;overflow-y:auto !important;padding-right:24px !important;box-sizing:border-box !important;}
 #tableViewWrapper table{width:max-content !important;min-width:1980px !important;margin-right:24px !important;}
