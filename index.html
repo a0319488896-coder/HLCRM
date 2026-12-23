@@ -3092,6 +3092,14 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                     prio, c.manager, c.phone, c.firstProperty, c.inquiryDate, c.deposit, c.rent,
                     c.premium, c.floor, c.areaPyeong, c.preferredArea, c.moveInDate, c.industry, c.requiredCond, c.etc
                 ].join(' ').toLowerCase().includes(q);
+            }).sort((a, b) => {
+                // 최초 문의일이 빠른 고객을 위쪽에 표시하고, 날짜가 없는 고객은 아래쪽에 배치
+                const dateA = String(a.inquiryDate || '').trim();
+                const dateB = String(b.inquiryDate || '').trim();
+                if (!dateA && !dateB) return 0;
+                if (!dateA) return 1;
+                if (!dateB) return -1;
+                return dateA.localeCompare(dateB, 'en');
             });
 
             document.getElementById('customerFilteredCount').textContent = list.length;
