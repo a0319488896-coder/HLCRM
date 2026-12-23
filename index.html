@@ -2984,16 +2984,47 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             lucide.createIcons();
         }
 
-        function saveCustomersToStorage() {
+        function saveCustomersToStorage(skipCloudSync = false) {
             try {
                 localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
                 schedulePcFolderAutoSave();
-                if (cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
-                    // 반환 Promise는 내부에서 오류를 표시하며, 저장 요청은 큐에 보존됩니다.
+                if (!skipCloudSync && cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
                     void syncAllDataToGoogleSheets('customers');
                 }
             } catch (e) {
                 showToast('고객 데이터 저장 중 오류가 발생했습니다.', 'error');
+            }
+        }
+
+        async function syncCustomerWithServer(action, payloadObj) {
+            if (serverConfig.mode !== 'gdrive' || !getActiveGdriveUrl()) return true;
+            const task = cloudSyncPromise.then(async () => {
+                let body;
+                if (action === 'UPSERT' && payloadObj && payloadObj.customer) {
+                    body = { action: 'UPSERT_CUSTOMER', customer: payloadObj.customer };
+                } else if (action === 'DELETE' && payloadObj && payloadObj.id) {
+                    body = { action: 'DELETE_CUSTOMER', id: payloadObj.id };
+                } else {
+                    throw new Error('지원하지 않는 고객 저장 요청입니다.');
+                }
+                const res = await fetch(getActiveGdriveUrl(), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok || !data || data.ok !== true) {
+                    throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
+                }
+                return true;
+            });
+            cloudSyncPromise = task.catch(() => false);
+            try {
+                return await task;
+            } catch (err) {
+                console.error('고객 개별 저장 실패:', err);
+                showToast(`고객 서버 저장 실패: ${err.message}`, 'error');
+                return false;
             }
         }
 
@@ -3167,53 +3198,37 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 requiredCond: document.getElementById('custRequiredCond').value.trim(),
                 etc: document.getElementById('custEtc').value.trim()
             };
-
-            let savedCustomer;
+            let targetCustomer = null;
             if (editId) {
-                const idx = customers.findIndex(c => String(c.id) === String(editId));
+                const idx = customers.findIndex(c => c.id === editId);
                 if (idx !== -1) {
                     customers[idx] = { ...customers[idx], ...payload };
-                    savedCustomer = { ...customers[idx] };
+                    targetCustomer = customers[idx];
                     showToast('고객 정보가 수정되었습니다.');
                 }
             } else {
-                savedCustomer = { id: makeCustomerId(), ...payload, createdAt: new Date().toISOString() };
-                customers.unshift(savedCustomer);
+                targetCustomer = { id: 'C-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), ...payload };
+                customers.unshift(targetCustomer);
                 showToast('새 고객이 등록되었습니다.');
             }
-
-            // 로컬 표시/백업은 즉시 처리하고, 서버에는 해당 고객 1건만 전송합니다.
-            try {
-                localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
-                schedulePcFolderAutoSave();
-            } catch (err) {
-                showToast('고객 데이터 로컬 저장 중 오류가 발생했습니다.', 'error');
+            saveCustomersToStorage(true);
+            if (targetCustomer && cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
+                void syncCustomerWithServer('UPSERT', { customer: targetCustomer });
             }
-            if (savedCustomer && cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
-                void sendCustomerMutationToGoogleSheets('UPSERT_CUSTOMER', savedCustomer)
-                    .catch(err => showToast(`고객 서버 저장 실패: ${err.message}`, 'error'));
-            }
-
             closeCustomerModal();
             renderCustomersList();
             if (activeDrawerCustomerId) {
-                const updatedCust = customers.find(c => String(c.id) === String(activeDrawerCustomerId));
+                const updatedCust = customers.find(c => c.id === activeDrawerCustomerId);
                 if (updatedCust) renderCustomerDetailDrawerContent(updatedCust);
                 else closeDetailDrawer();
             }
         }
 
         function deleteCustomer(id) {
-            customers = customers.filter(c => String(c.id) !== String(id));
-            try {
-                localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
-                schedulePcFolderAutoSave();
-            } catch (err) {
-                showToast('고객 데이터 로컬 저장 중 오류가 발생했습니다.', 'error');
-            }
+            customers = customers.filter(c => c.id !== id);
+            saveCustomersToStorage(true);
             if (cloudSyncReady && serverConfig.mode === 'gdrive' && serverConfig.gdriveWebAppUrl) {
-                void sendCustomerMutationToGoogleSheets('DELETE_CUSTOMER', id)
-                    .catch(err => showToast(`고객 삭제 서버 반영 실패: ${err.message}`, 'error'));
+                void syncCustomerWithServer('DELETE', { id });
             }
             if (activeDrawerCustomerId === id) closeDetailDrawer();
             renderCustomersList();
@@ -3803,7 +3818,7 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
             // 변경된 종류만 전송합니다. 다른 PC의 최신 매물/고객/계약을 낡은 로컬 사본으로 덮지 않습니다.
             let payload;
             if (changedType === 'customers') {
-                payload = { action: 'SYNC_CUSTOMERS', customers: JSON.parse(JSON.stringify(customers || [])) }; // 서버에서 ID 기준 병합 처리
+                payload = { action: 'SYNC_CUSTOMERS', customers: JSON.parse(JSON.stringify(customers || [])) };
             } else if (changedType === 'contracts') {
                 payload = { action: 'SYNC_CONTRACTS', contracts: JSON.parse(JSON.stringify(contracts || [])) };
             } else if (changedType === 'staff') {
@@ -3852,36 +3867,6 @@ alter publication supabase_realtime add table public.hl_app_settings;</pre>
                 showToast(`공유 데이터 저장 실패: ${err.message}`, 'error');
                 return false;
             }
-        }
-
-        // 고객은 전체 목록 덮어쓰기 대신 고유 ID 기준으로 한 명씩 저장/삭제합니다.
-        function makeCustomerId() {
-            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-                return 'C-' + window.crypto.randomUUID();
-            }
-            return 'C-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
-        }
-
-        async function sendCustomerMutationToGoogleSheets(action, customerOrId) {
-            const url = getActiveGdriveUrl();
-            if (!url || !cloudSyncReady || serverConfig.mode !== 'gdrive') return true;
-            const payload = action === 'UPSERT_CUSTOMER'
-                ? { action, customer: JSON.parse(JSON.stringify(customerOrId)) }
-                : { action, id: String(customerOrId || '') };
-            const task = cloudSyncPromise.then(async () => {
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json();
-                if (!res.ok || !data || data.ok !== true) {
-                    throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
-                }
-                return true;
-            });
-            cloudSyncPromise = task.catch(() => false);
-            return await task;
         }
 
         async function pushLocalToGoogleDrive() {
